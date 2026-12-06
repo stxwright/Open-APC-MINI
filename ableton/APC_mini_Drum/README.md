@@ -28,7 +28,8 @@ Lower-left 4x4 only, bottom-left = Drum Rack pad 1:
 
 The Session component is disabled while Drum Mode is active for this
 prototype, so scene launch/stop and clip-grid navigation are unavailable until
-exit. Faders and the other mixer components remain active.
+exit. Faders and the other mixer components remain active. The Shift+6 scene
+button stays lit as the mode indicator; the other side LEDs are cleared.
 
 ## Install
 
@@ -59,12 +60,13 @@ Monitor **In**.
 2. Pressing a pad selects it (red follows).
 3. Pressing a pad shows green while held; release reveals red/amber/off.
 4. Shift+6 exits; clip LEDs and scene buttons return.
-5. Power-cycle restores the flash Note Mode script.
+5. The APC flash currently contains the Drum Mode script. After a power
+   cycle, press Shift+6 to re-enter Drum Mode.
 
 ## Tests
 
 ```bash
-python3 -m unittest tests.test_drum_feedback -v
+python3 -m unittest tests.test_drum_feedback tests.test_drum_host_sim -v
 ```
 
 The device-side mapping/CC tests live in `tests/test_drum_mode_emu.py`.

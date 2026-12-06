@@ -82,7 +82,6 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_mode = False
         self._drum_rack = None
         self._drum_state = [None] * 16
-        self._pad_chains = [None] * 16
         self._held_pad = None
         self._drum_poll = None
         self._mode_light_repaints = 0
@@ -154,7 +153,6 @@ class APC_mini_Drum(StockAPC_mini):
         self._mode_light.send_value(1, force=True)
         self._drum_rack = None
         self._drum_state = [None] * 16
-        self._pad_chains = [None] * 16
         self._held_pad = None
         self._update_drum()
         self._start_drum_poll()
@@ -256,9 +254,6 @@ class APC_mini_Drum(StockAPC_mini):
             # the Drum Rack's visible page.
             pad = rack.drum_pads[36 + index] if rack is not None else None
             chains = len(pad.chains) if pad is not None else 0
-            if chains != self._pad_chains[index]:
-                self._pad_chains[index] = chains
-                self.log_message("Pad %d chains %d" % (index, chains))
             value = (
                 pad_led_value(chains > 0, pad.note == selected_note)
                 if pad is not None
@@ -266,8 +261,6 @@ class APC_mini_Drum(StockAPC_mini):
             )
             changed = self._drum_state[index] != value
             self._drum_state[index] = value
-            if changed:
-                self.log_message("Pad %d LED %d" % (index, value))
             if index != self._held_pad and (changed or force):
                 # The Lua writes the green press overlay directly to the LED,
                 # so the element's send cache no longer matches the hardware.
@@ -278,7 +271,6 @@ class APC_mini_Drum(StockAPC_mini):
         if not self._drum_mode:
             return
         index = int(value)
-        self.log_message("Drum pad %d down" % index)
         if self._drum_rack is not None and 0 <= index < 16:
             self._held_pad = index
             self._drum_rack.view.selected_drum_pad = self._drum_rack.drum_pads[
@@ -290,7 +282,6 @@ class APC_mini_Drum(StockAPC_mini):
         if not self._drum_mode:
             return
         index = int(value)
-        self.log_message("Drum pad %d up" % index)
         if self._held_pad == index:
             self._held_pad = None
         self._update_drum(force=True)
