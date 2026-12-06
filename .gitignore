@@ -5,3 +5,7 @@ __pycache__
 build/
 tools/lua_wasm/target/
 compile_commands.json
+
+# Local-only artifacts
+docs/manuals/
+probe/logs/
