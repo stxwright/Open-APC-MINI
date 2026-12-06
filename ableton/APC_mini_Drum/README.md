@@ -3,6 +3,19 @@
 Custom Ableton control surface for the APC mini mk1. It keeps the stock APC
 mini behavior and adds Drum Mode feedback from the selected track's Drum Rack.
 
+## Note Mode
+
+The on-device Lua script also provides a Note Mode on the full 8x8 grid:
+
+- Shift+7 toggles Note Mode; Shift+6/7 switch directly between modes.
+- Fixed **diatonic 4ths in C Major**, bottom-left **C2 (MIDI 48)**.
+- Notes are sent on **channel 2**, velocity 100.
+- Root C is **red**, other scale notes **yellow**, held notes **green**.
+- Every pad with the same MIDI note lights green while that note is held.
+- The base grid fills in over a few ticks after entry; presses are consumed.
+
+Route an instrument track to the APC input on **Ch. 2**, Monitor **In**.
+
 ## Drum Mode
 
 Entered/exited by the device Lua script via:

@@ -172,6 +172,8 @@ class APC_mini_Drum(StockAPC_mini):
         self._mode_light.send_value(0, force=True)
         self._session.set_enabled(True)
         self._session.update()
+        # Session update may repaint scene 6; keep the Drum Mode light off.
+        self._mode_light.send_value(0, force=True)
         self.log_message("Drum Mode OFF")
 
     def _start_drum_poll(self):
