@@ -173,8 +173,9 @@ class FakeSongView:
 
 
 class FakeSong:
-    def __init__(self, track):
+    def __init__(self, track, tracks=None):
         self.view = FakeSongView(track)
+        self.tracks = list(tracks) if tracks is not None else [track]
 
 
 class FakeCInstance:
@@ -274,6 +275,19 @@ class HostSimulationTests(unittest.TestCase):
 
     def enter(self):
         self.script._on_drum_mode_cc(127)
+
+    def test_finds_rack_on_unselected_track(self):
+        self.make_script()
+        empty = FakeTrack([FakeOtherDevice()])
+        self.song.view.selected_track = empty
+        self.song.tracks = [empty, self.track]
+        self.rack.drum_pads[36].chains.append(object())
+        self.rack.view.selected_drum_pad = self.rack.drum_pads[36]
+
+        self.enter()
+
+        self.assertIs(self.script._drum_rack, self.rack)
+        self.assertEqual(self.script._drum_buttons[0].effective[-1], 3)
 
     def test_non_drum_device_before_rack_does_not_crash(self):
         self.make_script()
