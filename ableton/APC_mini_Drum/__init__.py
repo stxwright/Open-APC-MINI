@@ -76,8 +76,8 @@ class APC_mini_Drum(StockAPC_mini):
         super(APC_mini_Drum, self).__init__(c_instance)
         self._drum_mode = False
         self._drum_rack = None
-        self._visible_pads = []
         self._drum_state = [None] * 16
+        self._pad_chains = [None] * 16
         self._held_pad = None
         self._drum_poll = None
         self._poll_ticks = 0
@@ -133,8 +133,8 @@ class APC_mini_Drum(StockAPC_mini):
         self._clear_grid()
         self._mode_light.send_value(1, force=True)
         self._drum_rack = None
-        self._visible_pads = []
         self._drum_state = [None] * 16
+        self._pad_chains = [None] * 16
         self._held_pad = None
         self._update_drum()
         self._start_drum_poll()
@@ -147,7 +147,6 @@ class APC_mini_Drum(StockAPC_mini):
         self._stop_drum_poll()
         self._drum_mode = False
         self._drum_rack = None
-        self._visible_pads = []
         self._held_pad = None
         self._clear_grid()
         self._mode_light.send_value(0, force=True)
@@ -192,25 +191,24 @@ class APC_mini_Drum(StockAPC_mini):
     def _update_drum(self, force=False):
         rack = self._find_drum_rack()
         self._drum_rack = rack
-        self._visible_pads = (
-            list(rack.visible_drum_pads)[:16] if rack else []
-        )
 
         selected_note = None
         if rack is not None:
             selected = rack.view.selected_drum_pad
             if selected is not None:
-                # LOM wrappers are recreated between calls, so compare the
-                # pad note instead of object identity.
                 selected_note = selected.note
 
         for index in range(16):
-            pad = self._visible_pads[index] if index < len(self._visible_pads) else None
+            # Address pads by the note the APC sends (36..51). This is more
+            # direct than visible_drum_pads and follows note 36 regardless of
+            # the Drum Rack's visible page.
+            pad = rack.drum_pads[36 + index] if rack is not None else None
+            chains = len(pad.chains) if pad is not None else 0
+            if chains != self._pad_chains[index]:
+                self._pad_chains[index] = chains
+                self.log_message("Pad %d chains %d" % (index, chains))
             value = (
-                pad_led_value(
-                    len(pad.chains) > 0,
-                    pad.note == selected_note,
-                )
+                pad_led_value(chains > 0, pad.note == selected_note)
                 if pad is not None
                 else 0
             )
@@ -229,12 +227,11 @@ class APC_mini_Drum(StockAPC_mini):
             return
         index = int(value)
         self.log_message("Drum pad %d down" % index)
-        if (
-            self._drum_rack is not None
-            and 0 <= index < len(self._visible_pads)
-        ):
+        if self._drum_rack is not None and 0 <= index < 16:
             self._held_pad = index
-            self._drum_rack.view.selected_drum_pad = self._visible_pads[index]
+            self._drum_rack.view.selected_drum_pad = self._drum_rack.drum_pads[
+                36 + index
+            ]
             self._update_drum(force=True)
 
     def _on_drum_pad_release_cc(self, value):
