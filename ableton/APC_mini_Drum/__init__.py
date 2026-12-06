@@ -85,12 +85,17 @@ class APC_mini_Drum(StockAPC_mini):
         self._pad_chains = [None] * 16
         self._held_pad = None
         self._drum_poll = None
+        self._mode_light_repaints = 0
         self._drum_buttons = []
         for scene, track in drum_pad_indices():
             self._drum_buttons.append(self._matrix_buttons[scene][track])
         # The sixth scene button is the Shift+6 Drum Mode toggle. Keep it
         # steadily lit while the mode is active.
         self._mode_light = self._scene_launch_buttons[5]
+        if getattr(self, "_shift_button", None) is not None and hasattr(
+            self._shift_button, "add_value_listener"
+        ):
+            self._shift_button.add_value_listener(self._on_shift_changed)
 
         # APC_mini is an OptimizedControlSurface: Live only delivers mapped
         # controls to it, so the drum IPC must be real ButtonElements.
@@ -187,13 +192,19 @@ class APC_mini_Drum(StockAPC_mini):
         except ValueError:
             pass
 
+    def _on_shift_changed(self, value):
+        # The stock Shift-mode repaint clears the scene buttons on release.
+        # Re-assert the Drum Mode light for a couple of poll ticks only.
+        if self._drum_mode:
+            self._mode_light_repaints = 2
+
     def _poll_drum(self):
         if self._drum_mode:
             self._update_drum()
             self._clear_aux_buttons()
-            # The stock Shift-mode repaint clears the scene buttons when Shift
-            # is released, so keep the Drum Mode button lit.
-            self._mode_light.send_value(1, force=True)
+            if self._mode_light_repaints > 0:
+                self._mode_light.send_value(1, force=True)
+                self._mode_light_repaints -= 1
 
     def _clear_aux_buttons(self):
         """Keep every non-drum button dark while Drum Mode is active."""
@@ -204,13 +215,17 @@ class APC_mini_Drum(StockAPC_mini):
                 continue
             if isinstance(control, ButtonMatrixElement):
                 continue
-            # Shifted mode buttons are ComboElements wrapping ButtonElements,
-            # so use their own send_value rather than isinstance(ButtonElement).
-            if hasattr(control, "send_value"):
-                try:
-                    control.send_value(0)
-                except TypeError:
-                    pass
+            # Shifted mode buttons are ComboElements wrapping ButtonElements.
+            # Skip sliders, which have no LEDs and would create MIDI traffic.
+            if not (
+                isinstance(control, ButtonElement)
+                or hasattr(control, "owned_control_elements")
+            ):
+                continue
+            try:
+                control.send_value(0)
+            except TypeError:
+                pass
 
     # -- Drum Rack feedback --------------------------------------------
     def _find_drum_rack(self):
@@ -283,4 +298,8 @@ class APC_mini_Drum(StockAPC_mini):
     def disconnect(self):
         self._stop_drum_poll()
         self._drum_mode = False
+        if getattr(self, "_shift_button", None) is not None and hasattr(
+            self._shift_button, "remove_value_listener"
+        ):
+            self._shift_button.remove_value_listener(self._on_shift_changed)
         super(APC_mini_Drum, self).disconnect()

@@ -56,6 +56,16 @@ class FakeMatrix:
         self.rows[row][column].send_value(value)
 
 
+class FakeSlider:
+    """SliderElement has send_value too, but no LED and no cache."""
+
+    def __init__(self):
+        self.calls = []
+
+    def send_value(self, value):
+        self.calls.append(value)
+
+
 class FakeTask:
     def __init__(self, *args, **kwargs):
         self.killed = False
@@ -103,10 +113,13 @@ class FakeStockAPC:
         self._scene_launch_buttons = [
             FakeButton(True, 0, 0, 112 + index) for index in range(8)
         ]
+        self._shift_button = FakeButton(True, 0, 0, 98)
+        self.slider = FakeSlider()
         self.controls = (
             [FakeMatrix(self._matrix_buttons)]
             + [button for row in self._matrix_buttons for button in row]
             + self._scene_launch_buttons
+            + [self._shift_button, self.slider]
         )
         self._session = FakeSession()
         self._task_group = FakeTaskGroup()
@@ -341,17 +354,24 @@ class HostSimulationTests(unittest.TestCase):
         self.assertTrue(
             all(button.effective[-1] == 0 for button in self.script._scene_launch_buttons[:5])
         )
+        self.assertEqual(self.script.slider.calls, [])
 
-    def test_mode_light_is_reasserted_on_poll(self):
+    def test_mode_light_reasserts_only_after_shift_release(self):
         self.make_script()
         self.enter()
-        # Simulate the stock Shift-mode repaint clearing the scene button.
-        self.script._mode_light.send_value(0, force=True)
         self.script._mode_light.effective.clear()
 
+        # A normal poll must not send the mode light at all.
         self.script._poll_drum()
+        self.assertEqual(self.script._mode_light.effective, [])
 
-        self.assertEqual(self.script._mode_light.effective[-1], 1)
+        # Shift release asks for a short burst of repaints, then silence.
+        self.script._on_shift_changed(0)
+        self.script._poll_drum()
+        self.script._poll_drum()
+        self.assertEqual(self.script._mode_light.effective, [1, 1])
+        self.script._poll_drum()
+        self.assertEqual(self.script._mode_light.effective, [1, 1])
 
     def test_rack_replacement_is_followed(self):
         self.make_script()
