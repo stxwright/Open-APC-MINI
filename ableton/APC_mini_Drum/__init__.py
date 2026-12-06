@@ -86,6 +86,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._held_pad = None
         self._drum_poll = None
         self._mode_light_repaints = 0
+        self._aux_repaints = 0
         self._drum_buttons = []
         for scene, track in drum_pad_indices():
             self._drum_buttons.append(self._matrix_buttons[scene][track])
@@ -158,6 +159,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._update_drum()
         self._start_drum_poll()
         self._clear_aux_buttons()
+        self._aux_repaints = 2
         self.log_message(
             "Drum Mode ON; rack: %s"
             % (self._drum_rack.name if self._drum_rack else "none")
@@ -197,10 +199,14 @@ class APC_mini_Drum(StockAPC_mini):
         # Re-assert the Drum Mode light for a couple of poll ticks only.
         if self._drum_mode:
             self._mode_light_repaints = 2
+            self._aux_repaints = 2
 
     def _poll_drum(self):
         if self._drum_mode:
             self._update_drum()
+            if self._aux_repaints > 0:
+                self._clear_aux_buttons()
+                self._aux_repaints -= 1
             if self._mode_light_repaints > 0:
                 self._mode_light.send_value(1, force=True)
                 self._mode_light_repaints -= 1

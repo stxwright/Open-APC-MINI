@@ -373,6 +373,22 @@ class HostSimulationTests(unittest.TestCase):
         self.script._poll_drum()
         self.assertEqual(self.script._mode_light.effective, [1, 1])
 
+    def test_aux_buttons_clear_after_shift_release(self):
+        self.make_script()
+        self.enter()
+        # Let the entry burst finish.
+        self.script._poll_drum()
+        self.script._poll_drum()
+        button = self.script._scene_launch_buttons[0]
+
+        # Stock component relights the mode button on Shift release.
+        button.send_value(1, force=True)
+        self.assertEqual(button.effective[-1], 1)
+
+        self.script._on_shift_changed(0)
+        self.script._poll_drum()
+        self.assertEqual(button.effective[-1], 0)
+
     def test_rack_replacement_is_followed(self):
         self.make_script()
         self.enter()
