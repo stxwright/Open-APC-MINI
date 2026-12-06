@@ -80,6 +80,9 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_buttons = []
         for scene, track in drum_pad_indices():
             self._drum_buttons.append(self._matrix_buttons[scene][track])
+        # The sixth scene button is the Shift+6 Drum Mode toggle. Keep it
+        # steadily lit while the mode is active.
+        self._mode_light = self._scene_launch_buttons[5]
 
         # Handle the drum IPC straight from the input stream instead of
         # mapping ButtonElements. Disabling the Session component can rebuild
@@ -91,6 +94,10 @@ class APC_mini_Drum(StockAPC_mini):
     def _on_received_midi(self, *midi_bytes):
         if len(midi_bytes) != 3:
             return
+        if self._drum_mode:
+            self.log_message(
+                "RX %02X %d %d" % (midi_bytes[0], midi_bytes[1], midi_bytes[2])
+            )
         status = midi_bytes[0]
         if status & 0xF0 != 0xB0:
             return
@@ -123,6 +130,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_mode = True
         self._session.set_enabled(False)
         self._clear_grid()
+        self._mode_light.send_value(1)
         self._drum_rack = None
         self._visible_pads = []
         self._drum_state = [None] * 16
@@ -141,6 +149,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._visible_pads = []
         self._held_pad = None
         self._clear_grid()
+        self._mode_light.send_value(0)
         self._session.set_enabled(True)
         self._session.update()
         self.log_message("Drum Mode OFF")
