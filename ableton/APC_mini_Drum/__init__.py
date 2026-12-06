@@ -191,6 +191,9 @@ class APC_mini_Drum(StockAPC_mini):
         if self._drum_mode:
             self._update_drum()
             self._clear_aux_buttons()
+            # The stock Shift-mode repaint clears the scene buttons when Shift
+            # is released, so keep the Drum Mode button lit.
+            self._mode_light.send_value(1, force=True)
 
     def _clear_aux_buttons(self):
         """Keep every non-drum button dark while Drum Mode is active."""

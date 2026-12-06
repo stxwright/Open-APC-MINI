@@ -342,6 +342,17 @@ class HostSimulationTests(unittest.TestCase):
             all(button.effective[-1] == 0 for button in self.script._scene_launch_buttons[:5])
         )
 
+    def test_mode_light_is_reasserted_on_poll(self):
+        self.make_script()
+        self.enter()
+        # Simulate the stock Shift-mode repaint clearing the scene button.
+        self.script._mode_light.send_value(0, force=True)
+        self.script._mode_light.effective.clear()
+
+        self.script._poll_drum()
+
+        self.assertEqual(self.script._mode_light.effective[-1], 1)
+
     def test_rack_replacement_is_followed(self):
         self.make_script()
         self.enter()
