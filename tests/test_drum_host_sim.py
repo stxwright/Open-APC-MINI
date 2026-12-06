@@ -85,9 +85,11 @@ class FakeSession:
     def __init__(self):
         self.enabled = True
         self.updates = 0
+        self.enable_calls = []
 
     def set_enabled(self, enabled):
         self.enabled = bool(enabled)
+        self.enable_calls.append(self.enabled)
 
     def update(self):
         self.updates += 1
@@ -341,6 +343,16 @@ class HostSimulationTests(unittest.TestCase):
         self.assertTrue(
             all(button.effective[-1] == 0 for button in self.script._scene_launch_buttons[:5])
         )
+
+    def test_repeated_mode_heartbeat_is_idempotent(self):
+        self.make_script()
+        self.enter()
+        self.enter()
+        self.enter()
+
+        self.assertEqual(self.script._session.enable_calls, [False])
+        self.assertTrue(self.script._drum_mode)
+        self.assertEqual(len(self.script._task_group.tasks), 1)
 
     def test_mode_light_is_reasserted_on_poll(self):
         self.make_script()

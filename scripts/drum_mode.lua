@@ -22,6 +22,17 @@ function init()
     for i = 0, 15 do
         mem[i] = 0
     end
+    -- Re-announce the mode twice a second so a freshly started or reloaded
+    -- Ableton remote script can resynchronise to the device's actual state.
+    set_tempo(500)
+end
+
+function on_tick(step)
+    if drum == 1 then
+        cc(15, 120, 127)
+    else
+        cc(15, 120, 0)
+    end
 end
 
 function on_button(group, index, z)
