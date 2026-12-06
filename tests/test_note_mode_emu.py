@@ -16,7 +16,7 @@ sys.path.insert(0, str(REPO))
 from tools.lua_compiler import build_upload_sysex_packets, compile_lua_source  # noqa: E402
 from tools.validate_fw import STM32F102Harness, VEC_SYSTICK  # noqa: E402
 
-FW = REPO / "probe" / "firmware" / "apc_mini_v1.0.2.bin"
+FW = REPO / "build" / "apc_mini_app.bin"
 LUA = REPO / "scripts" / "drum_mode.lua"
 
 RED_ROW = [0x00, 0x01, 0x04, 0x05, 0x08, 0x09, 0x0C, 0x0D]
@@ -32,11 +32,43 @@ def check(cond: bool, msg: str) -> None:
         FAILS.append(msg)
 
 
-def note_at(x: int, y: int) -> int:
+def note_at(x: int, y: int, root: int = 0, intervals: list[int] | None = None) -> int:
+    intervals = intervals or SEMIS
     row = 7 - y
     deg = row * 3 + x
     octave = deg // 7
-    return 48 + octave * 12 + SEMIS[deg % 7]
+    return 48 + root + octave * 12 + intervals[deg % 7]
+
+
+def scale_mask(intervals: list[int]) -> int:
+    mask = 0
+    for interval in intervals:
+        mask |= 1 << interval
+    return mask
+
+
+def param_frame(addr: int, values: list[int]) -> bytes:
+    check_byte = addr
+    for value in values:
+        check_byte ^= value
+    return bytes(
+        [0xF0, 0x7D, 0x4C, 0x55, 0x41, 0x07, addr]
+        + values
+        + [check_byte & 0x7F, 0xF7]
+    )
+
+
+def send_param(mcu: STM32F102Harness, addr: int, values: list[int]) -> None:
+    mcu.usb_ep_out(2, param_frame(addr, values))
+    mcu.run_steps(80_000)
+    mcu.usb_poll_cdc_in()
+
+
+def commit_scale(mcu: STM32F102Harness, root: int, mask: int) -> None:
+    send_param(mcu, 3, [0])
+    send_param(mcu, 0, [root, mask & 0x7F, (mask >> 7) & 0x7F])
+    send_param(mcu, 3, [1])
+    settle(mcu, 1200)
 
 
 def pad_color(mcu: STM32F102Harness, x: int, y: int) -> str:
@@ -104,6 +136,8 @@ def tap(mcu: STM32F102Harness, buttons: set[tuple[int, int]], ms: float = 100) -
 
 
 def boot_and_upload() -> STM32F102Harness:
+    if not FW.exists():
+        raise SystemExit(f"missing custom firmware image: {FW} (run make all)")
     mcu = STM32F102Harness(FW.read_bytes())
     mcu.boot()
     mcu.usb_reset()
@@ -123,8 +157,8 @@ def boot_and_upload() -> STM32F102Harness:
     return mcu
 
 
-def expected_color(note: int) -> str:
-    return "red" if note % 12 == 0 else "amber"
+def expected_color(note: int, root: int = 0) -> str:
+    return "red" if note % 12 == root else "amber"
 
 
 def main() -> int:
@@ -196,6 +230,58 @@ def main() -> int:
           "last F3 release should send note off 65")
     for xy in f3:
         check(pad_color(mcu, *xy) == "amber", f"F3 pad {xy} should return to yellow")
+
+    # --- host scale parameters -----------------------------------------
+    major = [0, 2, 4, 5, 7, 9, 11]
+    minor = [0, 2, 3, 5, 7, 8, 10]
+
+    print("D Major scale map")
+    commit_scale(mcu, 2, scale_mask(major))
+    for y in range(8):
+        for x in range(8):
+            note = note_at(x, y, 2, major)
+            check(pad_color(mcu, x, y) == expected_color(note, 2),
+                  f"D major pad ({x},{y}) note {note}: expected {expected_color(note, 2)}, got {pad_color(mcu, x, y)}")
+    check(note_at(0, 7, 2, major) == 50, "D major bottom-left should be MIDI 50")
+    check(note_at(7, 0, 2, major) == 98, "D major top-right should be MIDI 98")
+    press(mcu, {(0, 7)}, 120)
+    words = midi_words(mcu)
+    check(("on", 50, 100) in note_msgs(words, 1),
+          f"D major bottom-left expected note 50, got {note_msgs(words, 1)}")
+    release(mcu, 120)
+    midi_words(mcu)
+
+    print("D Minor scale map")
+    commit_scale(mcu, 2, scale_mask(minor))
+    check(pad_color(mcu, 0, 7) == "red", "D minor root pad should be red")
+    check(note_at(0, 7, 2, minor) == 50, "D minor bottom-left should be MIDI 50")
+    press(mcu, {(0, 7)}, 120)
+    words = midi_words(mcu)
+    check(("on", 50, 100) in note_msgs(words, 1),
+          f"D minor bottom-left expected note 50, got {note_msgs(words, 1)}")
+
+    print("scale change while held")
+    midi_words(mcu)
+    commit_scale(mcu, 0, scale_mask(major))
+    words = midi_words(mcu)
+    check((123, 0) in cc_msgs(words, 1),
+          f"scale change should send all-notes-off, got {cc_msgs(words, 1)}")
+    release(mcu, 120)
+    midi_words(mcu)
+
+    print("invalid scale mask falls back to C Major")
+    commit_scale(mcu, 0, 0x005)
+    check(pad_color(mcu, 0, 7) == "red", "fallback C root pad should be red")
+    check(note_at(0, 7) == 48, "fallback bottom-left should be C2")
+    press(mcu, {(0, 7)}, 120)
+    words = midi_words(mcu)
+    check(("on", 48, 100) in note_msgs(words, 1),
+          f"fallback bottom-left expected note 48, got {note_msgs(words, 1)}")
+    release(mcu, 120)
+    midi_words(mcu)
+
+    # Restore C Major before mode-switch/exit checks.
+    commit_scale(mcu, 0, scale_mask(major))
 
     # --- switch Note -> Drum -> Note -----------------------------------
     print("switch Note -> Drum -> Note")

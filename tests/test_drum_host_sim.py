@@ -124,7 +124,11 @@ class FakeStockAPC:
         self._session = FakeSession()
         self._task_group = FakeTaskGroup()
         self.logs = []
+        self.midi_out = []
         self.disconnected = None
+
+    def _send_midi(self, data):
+        self.midi_out.append(bytes(data))
 
     def song(self):
         return self._c_instance.song()
@@ -178,14 +182,32 @@ class FakeTrack:
         self.devices = devices
 
 
+class FakeClip:
+    def __init__(self, root=0, intervals=(0, 2, 4, 5, 7, 9, 11), midi=True, scale_mode=True):
+        self.root_note = root
+        self.scale_intervals = intervals
+        self.is_midi_clip = midi
+        self.scale_mode = scale_mode
+
+
+class FakeClipSlot:
+    def __init__(self, clip=None):
+        self.clip = clip
+
+
 class FakeSongView:
     def __init__(self, track):
         self.selected_track = track
+        self.detail_clip = None
+        self.highlighted_clip_slot = None
 
 
 class FakeSong:
     def __init__(self, track):
         self.view = FakeSongView(track)
+        self.scale_mode = True
+        self.root_note = 0
+        self.scale_intervals = (0, 2, 4, 5, 7, 9, 11)
 
 
 class FakeCInstance:
@@ -394,6 +416,76 @@ class HostSimulationTests(unittest.TestCase):
         self.script._on_shift_changed(0)
         self.script._poll_drum()
         self.assertEqual(button.effective[-1], 0)
+
+    @staticmethod
+    def _scale_from_frames(frames):
+        for frame in frames:
+            if len(frame) >= 10 and frame[0] == 0xF0 and frame[1:6] == b"\x7dLUA\x07":
+                if frame[6] == 0 and len(frame) >= 10:
+                    root = frame[7]
+                    mask = frame[8] | (frame[9] << 7)
+                    return root, mask
+        return None
+
+    def test_scale_from_detail_clip(self):
+        self.make_script()
+        self.song.view.detail_clip = FakeClip(root=2, intervals=(0, 2, 4, 5, 7, 9, 11))
+        self.script.midi_out.clear()
+
+        self.script._poll_scale()
+
+        self.assertEqual(len(self.script.midi_out), 3)
+        self.assertEqual(self._scale_from_frames(self.script.midi_out), (2, 0xAB5))
+        self.assertEqual(self.script.midi_out[-1][6], 3)
+        self.assertEqual(self.script.midi_out[-1][7], 1)
+
+    def test_scale_source_falls_back_to_slot_then_song(self):
+        self.make_script()
+        self.song.view.detail_clip = None
+        self.song.view.highlighted_clip_slot = FakeClipSlot(
+            FakeClip(root=2, intervals=(0, 2, 3, 5, 7, 8, 10))
+        )
+        self.song.root_note = 4
+        self.song.scale_intervals = (0, 2, 4, 5, 7, 9, 11)
+        self.script.midi_out.clear()
+        self.script._poll_scale()
+        self.assertEqual(self._scale_from_frames(self.script.midi_out), (2, 0x5AD))
+
+        self.song.view.highlighted_clip_slot = None
+        self.script.midi_out.clear()
+        self.script._poll_scale()
+        self.assertEqual(self._scale_from_frames(self.script.midi_out), (4, 0xAB5))
+
+    def test_scale_mode_off_and_non_heptatonic_fall_back_to_c_major(self):
+        self.make_script()
+        self.song.scale_mode = False
+        self.script._last_scale = None
+        self.script.midi_out.clear()
+        self.script._poll_scale()
+        self.assertEqual(self._scale_from_frames(self.script.midi_out), (0, 0xAB5))
+
+        self.song.scale_mode = True
+        self.song.root_note = 5
+        self.song.scale_intervals = (0, 2, 4, 7, 9)  # pentatonic
+        self.script._last_scale = None
+        self.script.midi_out.clear()
+        self.script._poll_scale()
+        self.assertEqual(self._scale_from_frames(self.script.midi_out), (0, 0xAB5))
+
+    def test_scale_is_sent_only_when_it_changes(self):
+        self.make_script()
+        self.song.view.detail_clip = FakeClip(root=2)
+        self.script.midi_out.clear()
+        self.script._poll_scale()
+        self.assertEqual(len(self.script.midi_out), 3)
+
+        self.script._poll_scale()
+        self.assertEqual(len(self.script.midi_out), 3)
+
+        self.song.view.detail_clip = FakeClip(root=3)
+        self.script.midi_out.clear()
+        self.script._poll_scale()
+        self.assertEqual(self._scale_from_frames(self.script.midi_out), (3, 0xAB5))
 
     def test_rack_replacement_is_followed(self):
         self.make_script()
