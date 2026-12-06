@@ -23,25 +23,92 @@ function init()
     map_y = 0
     map_x = 0
     map_ready = 0
-    zero_idx = 48
+    clear_idx = 48
+    clear_active = 1
     draw_y = 0
     draw_x = 0
     drawing = 0
+    scale_root = 0
+    scale_count = 7
+    applied_root = -1
+    applied_mask = -1
     for i = 0, 15 do
         mem[i] = 0
     end
-    -- C Major semitone offsets by scale degree.
-    mem[24] = 0
-    mem[25] = 2
-    mem[26] = 4
-    mem[27] = 5
-    mem[28] = 7
-    mem[29] = 9
-    mem[30] = 11
+    -- C Major default intervals in mem[32..38].
+    mem[32] = 0
+    mem[33] = 2
+    mem[34] = 4
+    mem[35] = 5
+    mem[36] = 7
+    mem[37] = 9
+    mem[38] = 11
 end
 
 function on_tick(step)
     tick = tick + 1
+
+    -- Apply host scale parameters (mem[480..483]) only when the host has
+    -- committed a valid block. The host writes valid=0, then root/mask, then
+    -- valid=1 so a partial write is never applied.
+    if mem[483] == 1 then
+        proot = mem[480]
+        pmask = mem[481] | (mem[482] << 7)
+        if proot ~= applied_root or pmask ~= applied_mask then
+            if proot >= 0 and proot <= 11 then
+                mask = pmask
+                root = proot
+                retry = 0
+                while retry < 2 do
+                    count = 0
+                    for semi = 0, 11 do
+                        if ((mask >> semi) & 1) == 1 then
+                            mem[32 + count] = semi
+                            count = count + 1
+                        end
+                    end
+                    if count == 7 and (mask & 1) == 1 then
+                        retry = 2
+                    else
+                        mask = 0xAB5
+                        root = 0
+                        retry = retry + 1
+                        if retry == 2 then
+                            count = 7
+                        end
+                    end
+                end
+                scale_root = root
+                scale_count = count
+                map_y = 0
+                map_x = 0
+                map_ready = 0
+                draw_y = 0
+                draw_x = 0
+                if note == 1 then
+                    drawing = 1
+                    cc(1, 123, 0)
+                end
+                clear_idx = 48
+                clear_active = 1
+            end
+            applied_root = proot
+            applied_mask = pmask
+        end
+    end
+
+    -- Clear stale held-note counts after a scale change.
+    if clear_active == 1 then
+        count = 0
+        while clear_idx < 109 and count < 16 do
+            mem[128 + clear_idx] = 0
+            clear_idx = clear_idx + 1
+            count = count + 1
+        end
+        if clear_idx >= 109 then
+            clear_active = 0
+        end
+    end
 
     -- Build the Note Mode pad -> note table a few pads per tick. init() has
     -- a small opcode budget, so this work belongs here where the VM yields.
@@ -51,11 +118,12 @@ function on_tick(step)
             row = 7 - map_y
             deg = row * 3 + map_x
             oct = 0
-            while deg >= 7 do
-                deg = deg - 7
+            while deg >= scale_count do
+                deg = deg - scale_count
                 oct = oct + 1
             end
-            mem[64 + map_y * 8 + map_x] = 48 + oct * 12 + mem[24 + deg]
+            mem[64 + map_y * 8 + map_x] =
+                48 + scale_root + oct * 12 + mem[32 + deg]
             map_x = map_x + 1
             if map_x == 8 then
                 map_x = 0
@@ -63,13 +131,7 @@ function on_tick(step)
             end
             count = count + 1
         end
-        count = 0
-        while zero_idx < 97 and count < 8 do
-            mem[128 + zero_idx] = 0
-            zero_idx = zero_idx + 1
-            count = count + 1
-        end
-        if map_y == 8 and zero_idx >= 97 then
+        if map_y == 8 and clear_active == 0 then
             map_ready = 1
         end
     end
@@ -81,7 +143,7 @@ function on_tick(step)
             noteval = mem[64 + draw_y * 8 + draw_x]
             if mem[128 + noteval] > 0 then
                 led(draw_x, draw_y, 1)
-            elseif (noteval % 12) == 0 then
+            elseif (noteval % 12) == scale_root then
                 led(draw_x, draw_y, 11)
             else
                 led(draw_x, draw_y, 6)
@@ -133,7 +195,7 @@ function on_button(group, index, z)
                         -- Exit Note Mode.
                         drawing = 0
                         cc(1, 123, 0)
-                        for i = 48, 96 do
+                        for i = 48, 108 do
                             mem[128 + i] = 0
                         end
                         led_all(0)
@@ -157,7 +219,7 @@ function on_button(group, index, z)
                     -- Exit Note Mode.
                     drawing = 0
                     cc(1, 123, 0)
-                    for i = 48, 96 do
+                    for i = 48, 108 do
                         mem[128 + i] = 0
                     end
                     led_all(0)
@@ -255,7 +317,7 @@ function on_grid(x, y, z)
                 for yy = 0, 7 do
                     for xx = 0, 7 do
                         if mem[64 + yy * 8 + xx] == noteval then
-                            if (noteval % 12) == 0 then
+                            if (noteval % 12) == scale_root then
                                 led(xx, yy, 11)
                             else
                                 led(xx, yy, 6)
