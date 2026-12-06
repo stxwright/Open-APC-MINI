@@ -143,8 +143,10 @@ def main() -> int:
         release(mcu, 100)
         words = midi_words(mcu)
         ch9 = note_msgs(words, 9)
+        ccs = cc_msgs(words, 15)
         check(any(k == "off" and n == 36 + i for k, n, _ in ch9),
               f"pad {i} expected note off {36 + i}, got {ch9}")
+        check((122, i) in ccs, f"pad {i} expected CC122={i} on release, got {ccs}")
         check(pad_color(mcu, x, y) == "off",
               f"pad {i} should clear after release, got {pad_color(mcu, x, y)}")
 

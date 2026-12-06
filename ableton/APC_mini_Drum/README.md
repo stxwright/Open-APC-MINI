@@ -8,7 +8,14 @@ mini behavior and adds Drum Mode feedback from the selected track's Drum Rack.
 Entered/exited by the device Lua script via:
 
 - **CC 120 on channel 16**: `127` enter, `0` exit
-- **CC 121 on channel 16**: selected drum pad index `0..15`
+- **CC 121 on channel 16**: pressed drum pad index `0..15`
+- **CC 122 on channel 16**: released drum pad index `0..15`
+
+The host polls the selected track's Drum Rack about ten times a second while
+Drum Mode is active, so replacing a rack or loading a sample refreshes the
+LEDs without leaving and re-entering the mode. The pressed pad is left alone
+between CC 121 and CC 122 so the Lua green press overlay stays visible; the
+host repaints it on release.
 
 Lower-left 4x4 only, bottom-left = Drum Rack pad 1:
 

@@ -10,10 +10,12 @@
 --
 -- IPC to the Ableton remote script:
 --   CC 120 on channel 16: 127 enter, 0 exit
---   CC 121 on channel 16: selected pad index 0..15
+--   CC 121 on channel 16: pressed pad index 0..15
+--   CC 122 on channel 16: released pad index 0..15
 --
 -- LED: green overlay on press, cleared on release. The host remote script
--- owns the underlying amber (loaded), red (selected), off (empty) LEDs.
+-- owns the underlying amber (loaded), red (selected), off (empty) LEDs and
+-- holds off the pressed pad until CC 122 arrives so the green stays visible.
 
 function init()
     drum = 0
@@ -67,14 +69,15 @@ function on_grid(x, y, z)
         if z == 1 then
             note_on(9, 36 + i, 100)
             mem[i] = 1
-            led(x, y, 1)
             cc(15, 121, i)
+            led(x, y, 1)
         else
             if mem[i] == 1 then
                 note_off(9, 36 + i)
                 mem[i] = 0
             end
             led(x, y, 0)
+            cc(15, 122, i)
         end
     end
 

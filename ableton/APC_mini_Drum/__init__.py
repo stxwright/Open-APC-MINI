@@ -7,10 +7,12 @@ Drum Mode (entered by CC 120 on channel 16 from the Lua script):
       off   = empty pad
       amber = pad has a chain/sample
       red   = currently selected pad
-  * CC 121 selects a pad index 0..15
+  * CC 121 selects a pressed pad index 0..15
+  * CC 122 marks that pad released so its LED can be repainted
 
 The Lua script owns the green press overlay; this script owns the LEDs
-underneath it.
+underneath it. A task added to the surface's task group polls the rack so
+rack swaps and sample loads refresh without re-entering Drum Mode.
 """
 
 from __future__ import absolute_import, print_function, unicode_literals
@@ -29,11 +31,28 @@ from _Framework.Capabilities import (
 )
 from _Framework.InputControlElement import MIDI_CC_TYPE
 from _Framework.Layer import Layer, SimpleLayerOwner
+from _Framework.Task import Task
 from .drum_feedback import drum_pad_indices, pad_led_value
 
 DRUM_MODE_CC = 120
 DRUM_PAD_CC = 121
+DRUM_PAD_RELEASE_CC = 122
 DRUM_IPC_CHANNEL = 15
+
+
+class _DrumPollTask(Task):
+    """Runs once per Live display tick (about 10 Hz).
+
+    `ControlSurface.schedule_message` is a no-op outside `update_display`,
+    so polling has to be added to the surface's task group directly.
+    """
+
+    def __init__(self, callback):
+        super(_DrumPollTask, self).__init__()
+        self._callback = callback
+
+    def do_update(self, timer):
+        self._callback()
 
 
 def get_capabilities():
@@ -59,6 +78,8 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_rack = None
         self._visible_pads = []
         self._drum_state = [None] * 16
+        self._held_pad = None
+        self._drum_poll = None
         self._drum_buttons = []
         for scene, track in drum_pad_indices():
             self._drum_buttons.append(self._matrix_buttons[scene][track])
@@ -72,13 +93,21 @@ class APC_mini_Drum(StockAPC_mini):
                 True, MIDI_CC_TYPE, DRUM_IPC_CHANNEL, DRUM_PAD_CC,
                 name="Drum_Pad_CC",
             )
+            self._drum_pad_release_cc = ButtonElement(
+                True, MIDI_CC_TYPE, DRUM_IPC_CHANNEL, DRUM_PAD_RELEASE_CC,
+                name="Drum_Pad_Release_CC",
+            )
             self._drum_mode_cc.add_value_listener(self._on_drum_mode_cc)
             self._drum_pad_cc.add_value_listener(self._on_drum_pad_cc)
+            self._drum_pad_release_cc.add_value_listener(
+                self._on_drum_pad_release_cc
+            )
             self.register_disconnectable(
                 SimpleLayerOwner(
                     layer=Layer(
                         _drum_mode_cc=self._drum_mode_cc,
                         _drum_pad_cc=self._drum_pad_cc,
+                        _drum_pad_release_cc=self._drum_pad_release_cc,
                     )
                 )
             )
@@ -99,28 +128,42 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_rack = None
         self._visible_pads = []
         self._drum_state = [None] * 16
+        self._held_pad = None
         self._update_drum()
-        self._schedule_drum_update()
+        self._start_drum_poll()
         self.log_message("Drum Mode ON")
 
     def _exit_drum_mode(self):
+        self._stop_drum_poll()
         self._drum_mode = False
         self._drum_rack = None
         self._visible_pads = []
+        self._held_pad = None
         self._clear_grid()
         self._session.set_enabled(True)
         self._session.update()
         self.log_message("Drum Mode OFF")
 
-    def _schedule_drum_update(self):
-        if self._drum_mode:
-            self.schedule_message(2, self._drum_tick)
-
-    def _drum_tick(self, *args):
-        if not self._drum_mode:
+    def _start_drum_poll(self):
+        if self._drum_poll is not None:
             return
-        self._update_drum()
-        self._schedule_drum_update()
+        self._drum_poll = _DrumPollTask(self._poll_drum)
+        self._task_group.add(self._drum_poll)
+
+    def _stop_drum_poll(self):
+        task = self._drum_poll
+        self._drum_poll = None
+        if task is None:
+            return
+        task.kill()
+        try:
+            self._task_group.remove(task)
+        except ValueError:
+            pass
+
+    def _poll_drum(self):
+        if self._drum_mode:
+            self._update_drum()
 
     # -- Drum Rack feedback --------------------------------------------
     def _find_drum_rack(self):
@@ -130,12 +173,19 @@ class APC_mini_Drum(StockAPC_mini):
                 return device
         return None
 
-    def _update_drum(self):
+    def _update_drum(self, force=False):
         rack = self._find_drum_rack()
         if rack is not self._drum_rack:
             self._drum_rack = rack
-            self._visible_pads = list(rack.visible_drum_pads) if rack else []
+            self._visible_pads = (
+                list(rack.visible_drum_pads)[:16] if rack else []
+            )
             self._drum_state = [None] * 16
+            self._held_pad = None
+            force = True
+            self.log_message(
+                "Drum rack: %s" % (rack.name if rack else "none")
+            )
 
         selected = rack.view.selected_drum_pad if rack else None
         for index in range(16):
@@ -145,17 +195,31 @@ class APC_mini_Drum(StockAPC_mini):
                 if pad is not None
                 else 0
             )
-            if self._drum_state[index] != value:
-                self._drum_state[index] = value
+            changed = self._drum_state[index] != value
+            self._drum_state[index] = value
+            if index != self._held_pad and (changed or force):
                 self._drum_buttons[index].send_value(value)
 
     def _on_drum_pad_cc(self, value):
-        if not self._drum_mode or self._drum_rack is None:
+        if not self._drum_mode:
             return
         index = int(value)
-        if 0 <= index < len(self._visible_pads):
+        if (
+            self._drum_rack is not None
+            and 0 <= index < len(self._visible_pads)
+        ):
+            self._held_pad = index
             self._drum_rack.view.selected_drum_pad = self._visible_pads[index]
-            self._update_drum()
+            self.log_message("Drum pad %d" % index)
+            self._update_drum(force=True)
+
+    def _on_drum_pad_release_cc(self, value):
+        if not self._drum_mode:
+            return
+        index = int(value)
+        if self._held_pad == index:
+            self._held_pad = None
+        self._update_drum(force=True)
 
     def _clear_grid(self):
         for row in self._matrix_buttons:
@@ -163,5 +227,6 @@ class APC_mini_Drum(StockAPC_mini):
                 button.send_value(0)
 
     def disconnect(self):
+        self._stop_drum_poll()
         self._drum_mode = False
         super(APC_mini_Drum, self).disconnect()
