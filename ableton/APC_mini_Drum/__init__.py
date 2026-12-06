@@ -358,7 +358,6 @@ class APC_mini_Drum(StockAPC_mini):
         scale = self._read_scale()
         if scale == self._last_scale:
             return
-        self._last_scale = scale
         root, mask = scale
         try:
             self._send_midi(self._param_frame(3, (0,)))
@@ -369,7 +368,10 @@ class APC_mini_Drum(StockAPC_mini):
             )
             self._send_midi(self._param_frame(3, (1,)))
         except Exception as exc:
+            self._last_scale = None
             self.log_message("scale send failed: %r" % (exc,))
+            return
+        self._last_scale = scale
 
     def _clear_grid(self):
         for row in self._matrix_buttons:
