@@ -160,13 +160,18 @@ def main() -> int:
               f"pad ({x},{y}) should send no notes, got {note_msgs(words, 9)} / {note_msgs(words, 0)}")
         release(mcu, 100)
 
-    # --- Shift+7 is reserved -------------------------------------------
-    print("Shift+7 reserved")
+    # --- Shift+7 switches to Note Mode; Shift+6 switches back -----------
+    print("switch Drum -> Note -> Drum")
     tap(mcu, {(10, 0), (9, 6)}, 120)
     words = midi_words(mcu)
-    check(not any(cc == 120 for cc, _ in cc_msgs(words, 15)),
-          f"Shift+7 must not change mode, got {cc_msgs(words, 15)}")
-    check(not note_msgs(words, 9), f"Shift+7 must not send drum notes, got {note_msgs(words, 9)}")
+    check((120, 0) in cc_msgs(words, 15), f"expected CC120=0 leaving Drum, got {cc_msgs(words, 15)}")
+    check(not note_msgs(words, 9), f"Note Mode must not send drum notes, got {note_msgs(words, 9)}")
+    check(mcu.round_led_sinks != [15, 15, 15, 15], "Note Mode light should be on")
+
+    tap(mcu, {(10, 0), (9, 5)}, 120)
+    words = midi_words(mcu)
+    check((120, 127) in cc_msgs(words, 15), f"expected CC120=127 returning to Drum, got {cc_msgs(words, 15)}")
+    check(mcu.round_led_sinks != [15, 15, 15, 15], "Drum Mode light should be on")
 
     # --- exit Drum Mode -------------------------------------------------
     print("exit Drum Mode")
