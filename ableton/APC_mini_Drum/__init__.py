@@ -373,6 +373,7 @@ class APC_mini_Drum(StockAPC_mini):
             self.log_message("scale send failed: %r" % (exc,))
             return
         self._last_scale = scale
+        self.log_message("Scale root=%d mask=0x%03X" % (root, mask))
 
     def _clear_grid(self):
         for row in self._matrix_buttons:
