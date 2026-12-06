@@ -201,7 +201,6 @@ class APC_mini_Drum(StockAPC_mini):
     def _poll_drum(self):
         if self._drum_mode:
             self._update_drum()
-            self._clear_aux_buttons()
             if self._mode_light_repaints > 0:
                 self._mode_light.send_value(1, force=True)
                 self._mode_light_repaints -= 1
