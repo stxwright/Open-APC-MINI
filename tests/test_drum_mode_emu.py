@@ -136,7 +136,7 @@ def main() -> int:
         ch0 = note_msgs(words, 0)
         check(("on", 36 + i, 100) in ch9,
               f"pad {i} (x={x},y={y}) expected ch10 note {36 + i}, got {ch9}")
-        check((121, i) in ccs, f"pad {i} expected CC121={i}, got {ccs}")
+        check((112, i) in ccs, f"pad {i} expected CC112={i}, got {ccs}")
         check(not any(n == 36 + i for _, n, _ in ch0),
               f"pad {i} leaked stock channel-1 note {36 + i}")
         check(pad_color(mcu, x, y) == "green",
@@ -147,7 +147,7 @@ def main() -> int:
         ccs = cc_msgs(words, 15)
         check(any(k == "off" and n == 36 + i for k, n, _ in ch9),
               f"pad {i} expected note off {36 + i}, got {ch9}")
-        check((122, i) in ccs, f"pad {i} expected CC122={i} on release, got {ccs}")
+        check((113, i) in ccs, f"pad {i} expected CC113={i} on release, got {ccs}")
         check(pad_color(mcu, x, y) == "off",
               f"pad {i} should clear after release, got {pad_color(mcu, x, y)}")
 

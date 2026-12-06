@@ -7,8 +7,8 @@ Drum Mode (entered by CC 120 on channel 16 from the Lua script):
       off   = empty pad
       amber = pad has a chain/sample
       red   = currently selected pad
-  * CC 121 selects a pressed pad index 0..15
-  * CC 122 marks that pad released so its LED can be repainted
+  * CC 112 selects a pressed pad index 0..15
+  * CC 113 marks that pad released so its LED can be repainted
 
 The Lua script owns the green press overlay; this script owns the LEDs
 underneath it. A task added to the surface's task group polls the rack so
@@ -18,6 +18,7 @@ rack swaps and sample loads refresh without re-entering Drum Mode.
 from __future__ import absolute_import, print_function, unicode_literals
 
 from APC_mini.APC_mini import APC_mini as StockAPC_mini
+from _Framework.ButtonElement import ButtonElement
 from _Framework.Capabilities import (
     CONTROLLER_ID_KEY,
     NOTES_CC,
@@ -28,12 +29,14 @@ from _Framework.Capabilities import (
     inport,
     outport,
 )
+from _Framework.InputControlElement import MIDI_CC_TYPE
+from _Framework.Layer import Layer, SimpleLayerOwner
 from _Framework.Task import Task
 from .drum_feedback import drum_pad_indices, pad_led_value
 
 DRUM_MODE_CC = 120
-DRUM_PAD_CC = 121
-DRUM_PAD_RELEASE_CC = 122
+DRUM_PAD_CC = 112
+DRUM_PAD_RELEASE_CC = 113
 DRUM_IPC_CHANNEL = 15
 
 
@@ -77,7 +80,6 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_state = [None] * 16
         self._held_pad = None
         self._drum_poll = None
-        self._rx_debug = 0
         self._drum_buttons = []
         for scene, track in drum_pad_indices():
             self._drum_buttons.append(self._matrix_buttons[scene][track])
@@ -85,41 +87,37 @@ class APC_mini_Drum(StockAPC_mini):
         # steadily lit while the mode is active.
         self._mode_light = self._scene_launch_buttons[5]
 
-        # Handle the drum IPC straight from the input stream instead of
-        # mapping ButtonElements. Disabling the Session component can rebuild
-        # the MIDI map, and the raw listener is immune to that.
-        self.add_received_midi_listener(self._on_received_midi)
+        # APC_mini is an OptimizedControlSurface: Live only delivers mapped
+        # controls to it, so the drum IPC must be real ButtonElements.
+        with self.component_guard():
+            self._drum_mode_cc = ButtonElement(
+                True, MIDI_CC_TYPE, DRUM_IPC_CHANNEL, DRUM_MODE_CC,
+                name="Drum_Mode_CC",
+            )
+            self._drum_pad_cc = ButtonElement(
+                True, MIDI_CC_TYPE, DRUM_IPC_CHANNEL, DRUM_PAD_CC,
+                name="Drum_Pad_CC",
+            )
+            self._drum_pad_release_cc = ButtonElement(
+                True, MIDI_CC_TYPE, DRUM_IPC_CHANNEL, DRUM_PAD_RELEASE_CC,
+                name="Drum_Pad_Release_CC",
+            )
+            self._drum_mode_cc.add_value_listener(self._on_drum_mode_cc)
+            self._drum_pad_cc.add_value_listener(self._on_drum_pad_cc)
+            self._drum_pad_release_cc.add_value_listener(
+                self._on_drum_pad_release_cc
+            )
+            self.register_disconnectable(
+                SimpleLayerOwner(
+                    layer=Layer(
+                        _drum_mode_cc=self._drum_mode_cc,
+                        _drum_pad_cc=self._drum_pad_cc,
+                        _drum_pad_release_cc=self._drum_pad_release_cc,
+                    )
+                )
+            )
+            self.request_rebuild_midi_map()
         self.log_message("APC_mini_Drum initialized")
-
-    # -- IPC ------------------------------------------------------------
-    def _on_received_midi(self, *midi_bytes):
-        if len(midi_bytes) != 3:
-            return
-        if self._rx_debug < 100:
-            self._rx_debug += 1
-            self.log_message(
-                "RX %02X %d %d" % (midi_bytes[0], midi_bytes[1], midi_bytes[2])
-            )
-        status = midi_bytes[0]
-        if status & 0xF0 != 0xB0:
-            return
-        cc = midi_bytes[1]
-        if cc not in (DRUM_MODE_CC, DRUM_PAD_CC, DRUM_PAD_RELEASE_CC):
-            return
-        channel = status & 0x0F
-        if channel != DRUM_IPC_CHANNEL:
-            self.log_message(
-                "Drum IPC on unexpected channel %d: cc=%d val=%d"
-                % (channel + 1, cc, midi_bytes[2])
-            )
-            return
-        value = midi_bytes[2]
-        if cc == DRUM_MODE_CC:
-            self._on_drum_mode_cc(value)
-        elif cc == DRUM_PAD_CC:
-            self._on_drum_pad_cc(value)
-        else:
-            self._on_drum_pad_release_cc(value)
 
     # -- mode -----------------------------------------------------------
     def _on_drum_mode_cc(self, value):
@@ -245,8 +243,4 @@ class APC_mini_Drum(StockAPC_mini):
     def disconnect(self):
         self._stop_drum_poll()
         self._drum_mode = False
-        try:
-            self.remove_received_midi_listener(self._on_received_midi)
-        except AttributeError:
-            pass
         super(APC_mini_Drum, self).disconnect()
