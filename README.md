@@ -37,9 +37,9 @@ If something goes wrong, you can flash **`v0.2.1`** from the **Uploader** page (
 
 ## Drum and Note Mode (Ableton / APC mini mk1)
 
-A companion Ableton remote script and on-device Lua script add two performance modes: **Drum Mode** turns the lower-left 4×4 into a 16-pad Drum Rack controller (**amber** = loaded, **red** = selected, **off** = empty, **green** = pressed), and **Note Mode** turns the full 8×8 into a diatonic-4ths C Major keyboard with red roots, yellow scale notes and green held notes. Shift+6/7 toggle the modes.
+A companion Ableton remote script and on-device Lua script add two performance modes: **Drum Mode** turns the lower-left 4×4 into a 16-pad Drum Rack controller (**amber** = loaded, **red** = selected, **off** = empty, **green** = pressed), and **Note Mode** turns the full 8×8 into a scale-aware diatonic-4ths keyboard with red roots, yellow scale notes and green held notes. The selected clip or Song scale is sent to the device by a small custom firmware parameter channel. Shift+6/7 toggle the modes.
 
-See [docs/drum-mode.md](docs/drum-mode.md) for installation, Ableton routing, pad maps, LED language and current limitations.
+See [docs/drum-mode.md](docs/drum-mode.md) for installation, firmware/rollback, Ableton routing, scale behavior, pad maps and current limitations.
 
 ---
 
