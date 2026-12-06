@@ -214,16 +214,10 @@ class APC_mini_Drum(StockAPC_mini):
 
     # -- Drum Rack feedback --------------------------------------------
     def _find_drum_rack(self):
-        selected = self.song().view.selected_track
-        for device in selected.devices:
+        track = self.song().view.selected_track
+        for device in track.devices:
             if is_drum_rack_device(device):
                 return device
-        # At startup the selected track may not be the Drum Rack track yet.
-        # Fall back to the first Drum Rack in the set.
-        for track in self.song().tracks:
-            for device in track.devices:
-                if is_drum_rack_device(device):
-                    return device
         return None
 
     def _update_drum(self, force=False):

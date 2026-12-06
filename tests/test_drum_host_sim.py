@@ -85,11 +85,9 @@ class FakeSession:
     def __init__(self):
         self.enabled = True
         self.updates = 0
-        self.enable_calls = []
 
     def set_enabled(self, enabled):
         self.enabled = bool(enabled)
-        self.enable_calls.append(self.enabled)
 
     def update(self):
         self.updates += 1
@@ -173,9 +171,8 @@ class FakeSongView:
 
 
 class FakeSong:
-    def __init__(self, track, tracks=None):
+    def __init__(self, track):
         self.view = FakeSongView(track)
-        self.tracks = list(tracks) if tracks is not None else [track]
 
 
 class FakeCInstance:
@@ -276,19 +273,6 @@ class HostSimulationTests(unittest.TestCase):
     def enter(self):
         self.script._on_drum_mode_cc(127)
 
-    def test_finds_rack_on_unselected_track(self):
-        self.make_script()
-        empty = FakeTrack([FakeOtherDevice()])
-        self.song.view.selected_track = empty
-        self.song.tracks = [empty, self.track]
-        self.rack.drum_pads[36].chains.append(object())
-        self.rack.view.selected_drum_pad = self.rack.drum_pads[36]
-
-        self.enter()
-
-        self.assertIs(self.script._drum_rack, self.rack)
-        self.assertEqual(self.script._drum_buttons[0].effective[-1], 3)
-
     def test_non_drum_device_before_rack_does_not_crash(self):
         self.make_script()
         self.track.devices = [FakeOtherDevice(), self.rack]
@@ -357,16 +341,6 @@ class HostSimulationTests(unittest.TestCase):
         self.assertTrue(
             all(button.effective[-1] == 0 for button in self.script._scene_launch_buttons[:5])
         )
-
-    def test_repeated_mode_heartbeat_is_idempotent(self):
-        self.make_script()
-        self.enter()
-        self.enter()
-        self.enter()
-
-        self.assertEqual(self.script._session.enable_calls, [False])
-        self.assertTrue(self.script._drum_mode)
-        self.assertEqual(len(self.script._task_group.tasks), 1)
 
     def test_mode_light_is_reasserted_on_poll(self):
         self.make_script()

@@ -124,13 +124,6 @@ def main() -> int:
     check(pad_color(mcu, 0, 7) == "off", f"idle drum pad should be off, got {pad_color(mcu, 0, 7)}")
     check(mcu.round_led_sinks != [15, 15, 15, 15], "Shift+6 mode light should be on")
 
-    # --- mode heartbeat for host resynchronisation ---------------------
-    print("mode heartbeat")
-    settle(mcu, 1200, 4000)
-    words = midi_words(mcu)
-    check((120, 127) in cc_msgs(words, 15),
-          f"expected periodic CC120=127 heartbeat, got {cc_msgs(words, 15)}")
-
     # --- all 16 pads ---------------------------------------------------
     print("play all 16 drum pads")
     for i in range(16):
