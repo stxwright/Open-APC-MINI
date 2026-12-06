@@ -219,7 +219,10 @@ class APC_mini_Drum(StockAPC_mini):
             if changed:
                 self.log_message("Pad %d LED %d" % (index, value))
             if index != self._held_pad and (changed or force):
-                self._drum_buttons[index].send_value(value)
+                # The Lua writes the green press overlay directly to the LED,
+                # so the element's send cache no longer matches the hardware.
+                # Force the repaint after a release or a mode refresh.
+                self._drum_buttons[index].send_value(value, force=force)
 
     def _on_drum_pad_cc(self, value):
         if not self._drum_mode:
