@@ -54,6 +54,13 @@ Pad map:
 Notes **36–51**, channel **10**, velocity **100**. Pads outside the block are
 inert in Drum Mode.
 
+### Scene and stop buttons
+
+Drum Mode consumes every side button, so scene launch, stop-all and stop-track
+are unavailable until you exit. This is deliberate for v1: a pad or side press
+must never launch a clip while Drum Mode is active. Restoring stop-all and
+stop-track pass-through is tracked as a follow-up enhancement.
+
 ## Note Mode
 
 Full 8×8 grid, **diatonic 4ths**, rooted at the bottom-left pad. Rows ascend by
@@ -250,7 +257,8 @@ counts, and LED overlay. Session remains enabled; side buttons still work.
 ## Limitations
 
 - Drum Mode LED feedback follows the **selected** track’s Drum Rack.
-- Session is disabled only during Drum Mode; scene/stop behaviour is still open.
+- Session is disabled in Drum Mode; scene launch and stop buttons are consumed
+  until exit (v1 decision; stop-button pass-through is a follow-up).
 - Note Mode is heptatonic and uses one range starting at the root. No
   scale/octave/layout controls yet.
 - Non-heptatonic scales fall back to C Major.
