@@ -1,73 +1,63 @@
-# APC_mini_Drum — Live 12 Lite spike
+# APC_mini_Drum
 
-Minimal custom control surface for the APC mini mk1. It only verifies that
-Live 12 Lite loads a user remote script and receives the Drum Mode IPC:
+Custom Ableton control surface for the APC mini mk1. It keeps the stock APC
+mini behavior and adds Drum Mode feedback from the selected track's Drum Rack.
 
-- **CC 120 on channel 16** → Drum Mode handshake (`127` on, `0` off)
-- **CC 121 on channel 16** → selected drum pad index (`0..15`)
+## Drum Mode
 
-It does **not** yet drive Drum Rack LEDs or replace the stock APC mini
-behavior. That comes in the follow-up issues.
+Entered/exited by the device Lua script via:
+
+- **CC 120 on channel 16**: `127` enter, `0` exit
+- **CC 121 on channel 16**: selected drum pad index `0..15`
+
+Lower-left 4x4 only, bottom-left = Drum Rack pad 1:
+
+| Pad state | LED |
+|---|---|
+| selected pad | red |
+| pad has a chain/sample | amber |
+| empty pad | off |
+| pressed/held | green (Lua overlay) |
+
+The Session component is disabled while Drum Mode is active for this
+prototype, so scene launch/stop and clip-grid navigation are unavailable until
+exit. Faders and the other mixer components remain active.
 
 ## Install
 
-Copy this whole folder to:
+Copy this folder to:
 
 ```
 C:\Users\<you>\Documents\Ableton\User Library\Remote Scripts\APC_mini_Drum
 ```
 
-If Live 12 Lite does not list it after a restart, copy it to:
+If Live 12 Lite does not list it after a restart, use:
 
 ```
 C:\ProgramData\Ableton\Live 12 Lite\Resources\MIDI Remote Scripts\APC_mini_Drum
 ```
 
-Then restart Live and select:
+Restart Live and select:
 
 - **Control Surface:** `APC_mini_Drum`
-- **Input:** `monome APC MINI`
-- **Output:** `monome APC MINI`
+- **Input/Output:** `monome APC MINI`
 
-The stock `APC mini` control surface can remain selected in another slot for
-normal clip/fader use during the spike; the minimal drum script does not send
-LED or note feedback.
+Set the Drum Rack track's **MIDI From** to `monome APC MINI`, **Ch. 10**,
+Monitor **In**.
 
-## Verify
+## QA
 
-Look in Live's log:
+1. Shift+6 on the APC enters Drum Mode; the lower-left 4x4 lights amber for
+   loaded Drum Rack pads, red for the selected pad, off for empty pads.
+2. Pressing a pad selects it (red follows).
+3. Pressing a pad shows green while held; release reveals red/amber/off.
+4. Shift+6 exits; clip LEDs and scene buttons return.
+5. Power-cycle restores the flash Note Mode script.
 
-```
-C:\Users\<you>\AppData\Roaming\Ableton\Live 12.4.16\Preferences\Log.txt
-```
+## Tests
 
-Expected on load:
-
-```
-APC_mini_Drum spike initialized
-```
-
-To generate the IPC without the drum Lua engine, upload the tiny test script
-`scripts/ipc_test.lua` to the APC's RAM (no flash save):
-
-```powershell
-cd <repo>
-python.exe probe\upload_lua_cdc.py --image build\ipc_test.luac --no-save
+```bash
+python3 -m unittest tests.test_drum_feedback -v
 ```
 
-It sends CC 120 alternately `127/0` and CC 121 = `5` every 500 ms. The Live log
-should show lines like:
-
-```
-APC_mini_Drum CC120=127
-APC_mini_Drum CC121=5
-APC_mini_Drum CC120=0
-```
-
-Power-cycle the APC afterwards to restore the flash Note Mode script.
-
-## Notes
-
-- This is a spike branch (`spike/apc-mini-drum-script`), not the final script.
-- The final script will extend the stock `APC_mini` behavior and add the Drum
-  Rack feedback/selection layers.
+The device-side mapping/CC tests live in `tests/test_drum_mode_emu.py`.
