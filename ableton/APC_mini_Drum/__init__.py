@@ -80,6 +80,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_state = [None] * 16
         self._held_pad = None
         self._drum_poll = None
+        self._poll_ticks = 0
         self._drum_buttons = []
         for scene, track in drum_pad_indices():
             self._drum_buttons.append(self._matrix_buttons[scene][track])
@@ -157,8 +158,10 @@ class APC_mini_Drum(StockAPC_mini):
     def _start_drum_poll(self):
         if self._drum_poll is not None:
             return
+        self._poll_ticks = 0
         self._drum_poll = _DrumPollTask(self._poll_drum)
         self._task_group.add(self._drum_poll)
+        self.log_message("Drum poll started")
 
     def _stop_drum_poll(self):
         task = self._drum_poll
@@ -173,6 +176,9 @@ class APC_mini_Drum(StockAPC_mini):
 
     def _poll_drum(self):
         if self._drum_mode:
+            self._poll_ticks += 1
+            if self._poll_ticks % 50 == 0:
+                self.log_message("Drum poll tick %d" % self._poll_ticks)
             self._update_drum()
 
     # -- Drum Rack feedback --------------------------------------------
@@ -210,6 +216,8 @@ class APC_mini_Drum(StockAPC_mini):
             )
             changed = self._drum_state[index] != value
             self._drum_state[index] = value
+            if changed:
+                self.log_message("Pad %d LED %d" % (index, value))
             if index != self._held_pad and (changed or force):
                 self._drum_buttons[index].send_value(value)
 
