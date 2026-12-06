@@ -1251,6 +1251,82 @@ def validate_firmware(fw_path: Path, verbose: bool = True) -> None:
         "async time-sliced VM, key_pulse gate queue, LED overlay, live bytecode upload",
     )
 
+    # 10a2. Lua parameter SysEx: bounded mem[480..511] write with checksum.
+    param_lua = """
+    function init()
+        set_tempo(2000)
+    end
+    function on_grid(x, y, z)
+        if z == 1 then
+            note_on(1, mem[480], 100)
+            note_on(1, mem[481], 100)
+            note_on(1, mem[482], 100)
+            note_on(1, mem[483], 100)
+            return 1
+        end
+        return 0
+    end
+    """
+    for upkt in build_upload_sysex_packets(compile_lua_source(param_lua), save_to_flash=False):
+        mcu.usb_ep_out(2, bytes(upkt))
+        mcu.run_steps(40_000)
+        mcu.usb_poll_cdc_in()
+
+    def param_frame(addr: int, values: list[int]) -> bytes:
+        check_byte = addr
+        for value in values:
+            check_byte ^= value
+        return bytes(
+            [0xF0, 0x7D, 0x4C, 0x55, 0x41, 0x07, addr]
+            + values
+            + [check_byte & 0x7F, 0xF7]
+        )
+
+    # Root=2, C-major mask 0x0AB5 split into low/high 7-bit halves, valid=1.
+    param_ok = param_frame(0, [2, 0x35, 0x15, 1])
+    mcu.usb_ep_out(2, param_ok)
+    mcu.run_steps(80_000)
+    param_ack = b"".join(mcu.usb_poll_cdc_in())
+    check(
+        b"\xf0\x7dLUA\x7f\x01\xf7" in param_ack,
+        f"Lua parameter write did not ACK success: {param_ack.hex(' ')}",
+    )
+
+    mcu.pressed_buttons = {(0, 0)}
+    param_midi: list[bytes] = []
+    for _ in range(6):
+        for _ in range(8):
+            mcu.call_isr(VEC_SYSTICK)
+        mcu.run_steps(20_000)
+        param_midi.extend(mcu.usb_poll_midi_in())
+    mcu.pressed_buttons.clear()
+    param_words = [
+        pkt[i : i + 4]
+        for pkt in param_midi
+        for i in range(0, len(pkt), 4)
+        if pkt[i] != 0
+    ]
+    param_notes = [w[2] for w in param_words if w[0] == 0x09 and w[1] == 0x91]
+    check(
+        param_notes[:4] == [2, 53, 21, 1],
+        f"Lua parameter mem values not visible to script: {param_notes}",
+    )
+
+    # Out-of-range write is rejected.
+    mcu.usb_poll_cdc_in()  # drain serialosc key echoes from the pad press
+    param_bad = param_frame(31, [1, 2])
+    mcu.usb_ep_out(2, param_bad)
+    mcu.run_steps(120_000)
+    bad_ack = b"".join(mcu.usb_poll_cdc_in())
+    check(
+        b"\xf0\x7dLUA\x7f\x00\xf7" in bad_ack,
+        f"Out-of-range Lua parameter write was not rejected: {bad_ack.hex(' ')}",
+    )
+    ok(
+        "Lua parameter SysEx",
+        "bounded mem[480..511] writes, checksum, ACK, Lua visibility",
+    )
+
     # 10b. Ripple Sequencer (3070 B image, on_button Scene scales, round LEDs, wave physics & MIDI gates)
     ripple_src = Path("scripts/ripple_sequencer.lua").read_text(encoding="utf-8")
     ripple_img = compile_lua_source(ripple_src)

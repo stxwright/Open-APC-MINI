@@ -939,6 +939,33 @@ void lua_vm_handle_sysex(const uint8_t *msg, uint16_t len) {
         }
         break;
 
+    case LUA_SYSEX_CMD_PARAM:
+        // F0 7D L U A 07 <addr> <val...> <xor> F7
+        // Writes 7-bit values into mem[LUA_PARAM_BASE + addr ...].
+        // Checksum covers addr and all values. Only the reserved region is
+        // writable.
+        if (len >= 10U) {
+            uint16_t count = (uint16_t)(len - 9U);
+            uint8_t addr = (uint8_t)(msg[6] & 0x7FU);
+            uint8_t check = addr;
+            for (uint16_t i = 0; i < count; i++) {
+                check ^= (uint8_t)(msg[7U + i] & 0x7FU);
+            }
+            if ((uint16_t)addr + count <= LUA_PARAM_SIZE &&
+                (check & 0x7FU) == (msg[len - 2U] & 0x7FU)) {
+                for (uint16_t i = 0; i < count; i++) {
+                    s_mem[LUA_PARAM_BASE + addr + i] =
+                        (int16_t)(msg[7U + i] & 0x7FU);
+                }
+                send_lua_ack(0x01U);
+            } else {
+                send_lua_ack(0x00U);
+            }
+        } else {
+            send_lua_ack(0x00U);
+        }
+        break;
+
     default:
         break;
     }

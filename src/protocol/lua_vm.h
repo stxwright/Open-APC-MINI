@@ -94,7 +94,12 @@
 #define LUA_SYSEX_CMD_SAVE   0x04U
 #define LUA_SYSEX_CMD_RESET  0x05U
 #define LUA_SYSEX_CMD_ENABLE 0x06U
+#define LUA_SYSEX_CMD_PARAM  0x07U
 #define LUA_SYSEX_CMD_ACK    0x7FU
+
+/* Bounded host->Lua parameter region (mem[480..511]). */
+#define LUA_PARAM_BASE 480U
+#define LUA_PARAM_SIZE 32U
 
 void lua_vm_init(uint32_t now_ticks);
 bool lua_vm_is_enabled(void);
