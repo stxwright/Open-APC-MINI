@@ -373,6 +373,24 @@ class HostSimulationTests(unittest.TestCase):
         self.script._poll_drum()
         self.assertEqual(self.script._mode_light.effective, [1, 1])
 
+    def test_all_pad_indices_select_matching_notes_and_session_restores(self):
+        self.make_script()
+        self.enter()
+        self.assertFalse(self.script._session.enabled)
+
+        for index in range(16):
+            self.script._on_drum_pad_cc(index)
+            self.assertEqual(
+                self.rack.view.selected_drum_pad.note,
+                36 + index,
+                "index %d selected the wrong pad" % index,
+            )
+            self.script._on_drum_pad_release_cc(index)
+
+        self.script._on_drum_mode_cc(0)
+        self.assertTrue(self.script._session.enabled)
+        self.assertEqual(self.script._session.updates, 1)
+
     def test_aux_buttons_clear_after_shift_release(self):
         self.make_script()
         self.enter()
