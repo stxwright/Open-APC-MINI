@@ -35,6 +35,14 @@ If something goes wrong, you can flash **`v0.2.1`** from the **Uploader** page (
 
 ---
 
+## Drum and Note Mode (Ableton / APC mini mk1)
+
+A companion Ableton remote script and on-device Lua script add two performance modes: **Drum Mode** turns the lower-left 4×4 into a 16-pad Drum Rack controller (**amber** = loaded, **red** = selected, **off** = empty, **green** = pressed), and **Note Mode** turns the full 8×8 into a scale-aware diatonic-4ths keyboard with red roots, yellow scale notes and green held notes. The selected clip or Song scale is sent to the device by a small custom firmware parameter channel. Shift+6/7 toggle the modes.
+
+See [docs/drum-mode.md](docs/drum-mode.md) for installation, firmware/rollback, Ableton routing, scale behavior, pad maps and current limitations.
+
+---
+
 ## Scripting Guide (On-Chip Lua)
 
 The firmware embeds a compact integer stack VM (`LUA1` bytecode, max `4,096` bytes) running directly on the STM32F102. Write scripts in the browser **Script** page (compiled client-side by Rust + `full_moon` WASM) or from the terminal with `uv run lua_compiler scripts/bouncing_balls.lua --save`.

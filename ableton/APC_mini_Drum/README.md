@@ -3,16 +3,24 @@
 Custom Ableton control surface for the APC mini mk1. It keeps the stock APC
 mini behavior and adds Drum Mode feedback from the selected track's Drum Rack.
 
+Full setup, routing, pad map and troubleshooting:
+[docs/drum-mode.md](../../docs/drum-mode.md).
+
 ## Note Mode
 
 The on-device Lua script also provides a Note Mode on the full 8x8 grid:
 
 - Shift+7 toggles Note Mode; Shift+6/7 switch directly between modes.
-- Fixed **diatonic 4ths in C Major**, bottom-left **C2 (MIDI 48)**.
+- **Diatonic 4ths**, scale-aware; bottom-left is the selected root.
+- Source priority: detail clip → highlighted clip → Song → C Major.
+- Heptatonic scales only; other scales fall back to C Major.
 - Notes are sent on **channel 2**, velocity 100.
-- Root C is **red**, other scale notes **yellow**, held notes **green**.
+- Root is **red**, other scale notes **yellow**, held notes **green**.
 - Every pad with the same MIDI note lights green while that note is held.
 - The base grid fills in over a few ticks after entry; presses are consumed.
+
+Scale sync requires the custom firmware parameter channel. See
+[docs/drum-mode.md](../../docs/drum-mode.md) for build/flash/rollback.
 
 Route an instrument track to the APC input on **Ch. 2**, Monitor **In**.
 
@@ -64,7 +72,9 @@ Restart Live and select:
 - **Input/Output:** `monome APC MINI`
 
 Set the Drum Rack track's **MIDI From** to `monome APC MINI`, **Ch. 10**,
-Monitor **In**.
+Monitor **In**. Select the Drum Rack track so LED feedback follows it. `All
+Ins` + **Ch. 10** also works; **All Channels** lets normal channel-1 grid
+notes play the rack when Drum Mode is off.
 
 ## QA
 
