@@ -28,6 +28,22 @@ class DrumFeedbackTests(unittest.TestCase):
         self.assertEqual(df.pad_led_value(True, True), df.PAD_SELECTED)
         self.assertEqual(df.pad_led_value(False, True), df.PAD_SELECTED)
 
+    def test_is_drum_rack_device(self):
+        class NonDrum:
+            @property
+            def drum_pads(self):
+                raise RuntimeError("Only drum racks can have pads!")
+
+        class Drum:
+            drum_pads = []
+
+        class Missing:
+            pass
+
+        self.assertFalse(df.is_drum_rack_device(NonDrum()))
+        self.assertTrue(df.is_drum_rack_device(Drum()))
+        self.assertFalse(df.is_drum_rack_device(Missing()))
+
 
 if __name__ == "__main__":
     unittest.main()
