@@ -30,6 +30,8 @@ function on_button(group, index, z)
             drum = 1 - drum
             if drum == 1 then
                 led_all(0)
+                -- Keep the Shift+6 scene button lit while Drum Mode is on.
+                led(8, 5, 1)
                 cc(15, 120, 127)
             else
                 for i = 0, 15 do
@@ -40,6 +42,7 @@ function on_button(group, index, z)
                 end
                 cc(9, 123, 0)
                 led_all(0)
+                led(8, 5, 0)
                 cc(15, 120, 0)
             end
         end

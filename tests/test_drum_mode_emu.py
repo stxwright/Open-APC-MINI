@@ -122,6 +122,7 @@ def main() -> int:
     check(not any(n == 87 for _, n, _ in note_msgs(words, 0)),
           "Scene 6 stock note should be consumed")
     check(pad_color(mcu, 0, 7) == "off", f"idle drum pad should be off, got {pad_color(mcu, 0, 7)}")
+    check(mcu.round_led_sinks != [15, 15, 15, 15], "Shift+6 mode light should be on")
 
     # --- all 16 pads ---------------------------------------------------
     print("play all 16 drum pads")
@@ -175,6 +176,7 @@ def main() -> int:
     check((120, 0) in ccs, f"expected CC120=0, got {ccs}")
     check((123, 0) in cc_msgs(words, 9), f"expected all-notes-off CC123, got {cc_msgs(words, 9)}")
     check(pad_color(mcu, 0, 7) == "off", f"overlay should clear, got {pad_color(mcu, 0, 7)}")
+    check(mcu.round_led_sinks == [15, 15, 15, 15], "Shift+6 mode light should be off")
 
     # --- stock pass-through resumes ------------------------------------
     print("stock pass-through after exit")

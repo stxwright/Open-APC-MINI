@@ -77,6 +77,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_state = [None] * 16
         self._held_pad = None
         self._drum_poll = None
+        self._rx_debug = 0
         self._drum_buttons = []
         for scene, track in drum_pad_indices():
             self._drum_buttons.append(self._matrix_buttons[scene][track])
@@ -94,7 +95,8 @@ class APC_mini_Drum(StockAPC_mini):
     def _on_received_midi(self, *midi_bytes):
         if len(midi_bytes) != 3:
             return
-        if self._drum_mode:
+        if self._rx_debug < 100:
+            self._rx_debug += 1
             self.log_message(
                 "RX %02X %d %d" % (midi_bytes[0], midi_bytes[1], midi_bytes[2])
             )
@@ -130,7 +132,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._drum_mode = True
         self._session.set_enabled(False)
         self._clear_grid()
-        self._mode_light.send_value(1)
+        self._mode_light.send_value(1, force=True)
         self._drum_rack = None
         self._visible_pads = []
         self._drum_state = [None] * 16
@@ -149,7 +151,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._visible_pads = []
         self._held_pad = None
         self._clear_grid()
-        self._mode_light.send_value(0)
+        self._mode_light.send_value(0, force=True)
         self._session.set_enabled(True)
         self._session.update()
         self.log_message("Drum Mode OFF")
