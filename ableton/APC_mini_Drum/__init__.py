@@ -19,6 +19,7 @@ from __future__ import absolute_import, print_function, unicode_literals
 
 from APC_mini.APC_mini import APC_mini as StockAPC_mini
 from _Framework.ButtonElement import ButtonElement
+from _Framework.ButtonMatrixElement import ButtonMatrixElement
 from _Framework.Capabilities import (
     CONTROLLER_ID_KEY,
     NOTES_CC,
@@ -142,13 +143,13 @@ class APC_mini_Drum(StockAPC_mini):
         self._session.set_enabled(False)
         self._clear_grid()
         self._mode_light.send_value(1, force=True)
-        self._clear_aux_buttons()
         self._drum_rack = None
         self._drum_state = [None] * 16
         self._pad_chains = [None] * 16
         self._held_pad = None
         self._update_drum()
         self._start_drum_poll()
+        self._clear_aux_buttons()
         self.log_message(
             "Drum Mode ON; rack: %s"
             % (self._drum_rack.name if self._drum_rack else "none")
@@ -199,10 +200,15 @@ class APC_mini_Drum(StockAPC_mini):
         for control in self.controls:
             if id(control) in self._aux_exclude:
                 continue
+            if isinstance(control, ButtonMatrixElement):
+                continue
             # Shifted mode buttons are ComboElements wrapping ButtonElements,
             # so use their own send_value rather than isinstance(ButtonElement).
             if hasattr(control, "send_value"):
-                control.send_value(0)
+                try:
+                    control.send_value(0)
+                except TypeError:
+                    pass
 
     # -- Drum Rack feedback --------------------------------------------
     def _find_drum_rack(self):
