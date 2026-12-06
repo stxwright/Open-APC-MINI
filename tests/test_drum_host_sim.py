@@ -373,6 +373,12 @@ class HostSimulationTests(unittest.TestCase):
         self.script._poll_drum()
         self.assertEqual(self.script._mode_light.effective, [1, 1])
 
+    def test_drum_light_is_off_after_exit(self):
+        self.make_script()
+        self.enter()
+        self.script._on_drum_mode_cc(0)
+        self.assertEqual(self.script._mode_light.effective[-1], 0)
+
     def test_aux_buttons_clear_after_shift_release(self):
         self.make_script()
         self.enter()

@@ -98,8 +98,10 @@ function on_tick(step)
         end
     end
 
-    -- Keep the Note Mode scene button lit if the stock Session repaints it.
+    -- Keep the Note Mode scene button lit and the Drum Mode light off if the
+    -- stock Session repaints the scene row.
     if note == 1 and (tick % 10) == 0 then
+        led(8, 5, 0)
         led(8, 6, 1)
     end
 end
@@ -186,6 +188,7 @@ function on_button(group, index, z)
                     draw_y = 0
                     draw_x = 0
                     drawing = 1
+                    led(8, 5, 0)
                     led(8, 6, 1)
                     note = 1
                 end
