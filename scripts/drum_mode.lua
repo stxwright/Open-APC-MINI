@@ -30,6 +30,14 @@ function on_button(group, index, z)
             drum = 1 - drum
             if drum == 1 then
                 led_all(0)
+                -- Clear the bottom-row and right-column buttons too; the stock
+                -- Session component leaves navigation/mode LEDs lit.
+                for x = 0, 7 do
+                    led(x, 8, 0)
+                end
+                for y = 0, 7 do
+                    led(8, y, 0)
+                end
                 -- Keep the Shift+6 scene button lit while Drum Mode is on.
                 led(8, 5, 1)
                 cc(15, 120, 127)
@@ -42,7 +50,12 @@ function on_button(group, index, z)
                 end
                 cc(9, 123, 0)
                 led_all(0)
-                led(8, 5, 0)
+                for x = 0, 7 do
+                    led(x, 8, 0)
+                end
+                for y = 0, 7 do
+                    led(8, y, 0)
+                end
                 cc(15, 120, 0)
             end
         end
