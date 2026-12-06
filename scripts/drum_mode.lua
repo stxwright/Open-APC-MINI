@@ -10,10 +10,12 @@
 --
 -- IPC to the Ableton remote script:
 --   CC 120 on channel 16: 127 enter, 0 exit
---   CC 121 on channel 16: selected pad index 0..15
+--   CC 112 on channel 16: pressed pad index 0..15
+--   CC 113 on channel 16: released pad index 0..15
 --
 -- LED: green overlay on press, cleared on release. The host remote script
--- owns the underlying amber (loaded), red (selected), off (empty) LEDs.
+-- owns the underlying amber (loaded), red (selected), off (empty) LEDs and
+-- holds off the pressed pad until CC 113 arrives so the green stays visible.
 
 function init()
     drum = 0
@@ -28,6 +30,16 @@ function on_button(group, index, z)
             drum = 1 - drum
             if drum == 1 then
                 led_all(0)
+                -- Clear the bottom-row and right-column buttons too; the stock
+                -- Session component leaves navigation/mode LEDs lit.
+                for x = 0, 7 do
+                    led(x, 8, 0)
+                end
+                for y = 0, 7 do
+                    led(8, y, 0)
+                end
+                -- Keep the Shift+6 scene button lit while Drum Mode is on.
+                led(8, 5, 1)
                 cc(15, 120, 127)
             else
                 for i = 0, 15 do
@@ -38,6 +50,12 @@ function on_button(group, index, z)
                 end
                 cc(9, 123, 0)
                 led_all(0)
+                for x = 0, 7 do
+                    led(x, 8, 0)
+                end
+                for y = 0, 7 do
+                    led(8, y, 0)
+                end
                 cc(15, 120, 0)
             end
         end
@@ -67,14 +85,15 @@ function on_grid(x, y, z)
         if z == 1 then
             note_on(9, 36 + i, 100)
             mem[i] = 1
+            cc(15, 112, i)
             led(x, y, 1)
-            cc(15, 121, i)
         else
             if mem[i] == 1 then
                 note_off(9, 36 + i)
                 mem[i] = 0
             end
             led(x, y, 0)
+            cc(15, 113, i)
         end
     end
 
