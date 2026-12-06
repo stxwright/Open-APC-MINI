@@ -118,6 +118,16 @@ class APC_mini_Drum(StockAPC_mini):
                 )
             )
             self.request_rebuild_midi_map()
+        self._ipc_controls = (
+            self._drum_mode_cc,
+            self._drum_pad_cc,
+            self._drum_pad_release_cc,
+        )
+        self._aux_exclude = set(
+            [id(button) for button in self._drum_buttons]
+            + [id(self._mode_light)]
+            + [id(control) for control in self._ipc_controls]
+        )
         self.log_message("APC_mini_Drum initialized")
 
     # -- mode -----------------------------------------------------------
@@ -132,6 +142,7 @@ class APC_mini_Drum(StockAPC_mini):
         self._session.set_enabled(False)
         self._clear_grid()
         self._mode_light.send_value(1, force=True)
+        self._clear_aux_buttons()
         self._drum_rack = None
         self._drum_state = [None] * 16
         self._pad_chains = [None] * 16
@@ -179,6 +190,19 @@ class APC_mini_Drum(StockAPC_mini):
             if self._poll_ticks % 50 == 0:
                 self.log_message("Drum poll tick %d" % self._poll_ticks)
             self._update_drum()
+            self._clear_aux_buttons()
+
+    def _clear_aux_buttons(self):
+        """Keep every non-drum button dark while Drum Mode is active."""
+        if self.controls is None:
+            return
+        for control in self.controls:
+            if id(control) in self._aux_exclude:
+                continue
+            # Shifted mode buttons are ComboElements wrapping ButtonElements,
+            # so use their own send_value rather than isinstance(ButtonElement).
+            if hasattr(control, "send_value"):
+                control.send_value(0)
 
     # -- Drum Rack feedback --------------------------------------------
     def _find_drum_rack(self):
@@ -219,8 +243,8 @@ class APC_mini_Drum(StockAPC_mini):
             if index != self._held_pad and (changed or force):
                 # The Lua writes the green press overlay directly to the LED,
                 # so the element's send cache no longer matches the hardware.
-                # Force the repaint after a release or a mode refresh.
-                self._drum_buttons[index].send_value(value, force=force)
+                # Force every repaint.
+                self._drum_buttons[index].send_value(value, force=True)
 
     def _on_drum_pad_cc(self, value):
         if not self._drum_mode:
