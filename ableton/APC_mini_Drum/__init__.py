@@ -297,7 +297,8 @@ class APC_mini_Drum(StockAPC_mini):
         check_byte = addr
         for value in values:
             check_byte ^= value
-        return bytes(
+        # Live's c_instance.send_midi expects a tuple, not bytes.
+        return tuple(
             [0xF0, 0x7D, 0x4C, 0x55, 0x41, 0x07, addr]
             + list(values)
             + [check_byte & 0x7F, 0xF7]
