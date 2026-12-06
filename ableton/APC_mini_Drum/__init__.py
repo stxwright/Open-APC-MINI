@@ -18,7 +18,6 @@ rack swaps and sample loads refresh without re-entering Drum Mode.
 from __future__ import absolute_import, print_function, unicode_literals
 
 from APC_mini.APC_mini import APC_mini as StockAPC_mini
-from _Framework.ButtonElement import ButtonElement
 from _Framework.Capabilities import (
     CONTROLLER_ID_KEY,
     NOTES_CC,
@@ -29,8 +28,6 @@ from _Framework.Capabilities import (
     inport,
     outport,
 )
-from _Framework.InputControlElement import MIDI_CC_TYPE
-from _Framework.Layer import Layer, SimpleLayerOwner
 from _Framework.Task import Task
 from .drum_feedback import drum_pad_indices, pad_led_value
 
@@ -84,35 +81,36 @@ class APC_mini_Drum(StockAPC_mini):
         for scene, track in drum_pad_indices():
             self._drum_buttons.append(self._matrix_buttons[scene][track])
 
-        with self.component_guard():
-            self._drum_mode_cc = ButtonElement(
-                True, MIDI_CC_TYPE, DRUM_IPC_CHANNEL, DRUM_MODE_CC,
-                name="Drum_Mode_CC",
-            )
-            self._drum_pad_cc = ButtonElement(
-                True, MIDI_CC_TYPE, DRUM_IPC_CHANNEL, DRUM_PAD_CC,
-                name="Drum_Pad_CC",
-            )
-            self._drum_pad_release_cc = ButtonElement(
-                True, MIDI_CC_TYPE, DRUM_IPC_CHANNEL, DRUM_PAD_RELEASE_CC,
-                name="Drum_Pad_Release_CC",
-            )
-            self._drum_mode_cc.add_value_listener(self._on_drum_mode_cc)
-            self._drum_pad_cc.add_value_listener(self._on_drum_pad_cc)
-            self._drum_pad_release_cc.add_value_listener(
-                self._on_drum_pad_release_cc
-            )
-            self.register_disconnectable(
-                SimpleLayerOwner(
-                    layer=Layer(
-                        _drum_mode_cc=self._drum_mode_cc,
-                        _drum_pad_cc=self._drum_pad_cc,
-                        _drum_pad_release_cc=self._drum_pad_release_cc,
-                    )
-                )
-            )
-            self.request_rebuild_midi_map()
+        # Handle the drum IPC straight from the input stream instead of
+        # mapping ButtonElements. Disabling the Session component can rebuild
+        # the MIDI map, and the raw listener is immune to that.
+        self.add_received_midi_listener(self._on_received_midi)
         self.log_message("APC_mini_Drum initialized")
+
+    # -- IPC ------------------------------------------------------------
+    def _on_received_midi(self, *midi_bytes):
+        if len(midi_bytes) != 3:
+            return
+        status = midi_bytes[0]
+        if status & 0xF0 != 0xB0:
+            return
+        cc = midi_bytes[1]
+        if cc not in (DRUM_MODE_CC, DRUM_PAD_CC, DRUM_PAD_RELEASE_CC):
+            return
+        channel = status & 0x0F
+        if channel != DRUM_IPC_CHANNEL:
+            self.log_message(
+                "Drum IPC on unexpected channel %d: cc=%d val=%d"
+                % (channel + 1, cc, midi_bytes[2])
+            )
+            return
+        value = midi_bytes[2]
+        if cc == DRUM_MODE_CC:
+            self._on_drum_mode_cc(value)
+        elif cc == DRUM_PAD_CC:
+            self._on_drum_pad_cc(value)
+        else:
+            self._on_drum_pad_release_cc(value)
 
     # -- mode -----------------------------------------------------------
     def _on_drum_mode_cc(self, value):
@@ -131,7 +129,10 @@ class APC_mini_Drum(StockAPC_mini):
         self._held_pad = None
         self._update_drum()
         self._start_drum_poll()
-        self.log_message("Drum Mode ON")
+        self.log_message(
+            "Drum Mode ON; rack: %s"
+            % (self._drum_rack.name if self._drum_rack else "none")
+        )
 
     def _exit_drum_mode(self):
         self._stop_drum_poll()
@@ -175,23 +176,26 @@ class APC_mini_Drum(StockAPC_mini):
 
     def _update_drum(self, force=False):
         rack = self._find_drum_rack()
-        if rack is not self._drum_rack:
-            self._drum_rack = rack
-            self._visible_pads = (
-                list(rack.visible_drum_pads)[:16] if rack else []
-            )
-            self._drum_state = [None] * 16
-            self._held_pad = None
-            force = True
-            self.log_message(
-                "Drum rack: %s" % (rack.name if rack else "none")
-            )
+        self._drum_rack = rack
+        self._visible_pads = (
+            list(rack.visible_drum_pads)[:16] if rack else []
+        )
 
-        selected = rack.view.selected_drum_pad if rack else None
+        selected_note = None
+        if rack is not None:
+            selected = rack.view.selected_drum_pad
+            if selected is not None:
+                # LOM wrappers are recreated between calls, so compare the
+                # pad note instead of object identity.
+                selected_note = selected.note
+
         for index in range(16):
             pad = self._visible_pads[index] if index < len(self._visible_pads) else None
             value = (
-                pad_led_value(len(pad.chains) > 0, pad == selected)
+                pad_led_value(
+                    len(pad.chains) > 0,
+                    pad.note == selected_note,
+                )
                 if pad is not None
                 else 0
             )
@@ -204,19 +208,20 @@ class APC_mini_Drum(StockAPC_mini):
         if not self._drum_mode:
             return
         index = int(value)
+        self.log_message("Drum pad %d down" % index)
         if (
             self._drum_rack is not None
             and 0 <= index < len(self._visible_pads)
         ):
             self._held_pad = index
             self._drum_rack.view.selected_drum_pad = self._visible_pads[index]
-            self.log_message("Drum pad %d" % index)
             self._update_drum(force=True)
 
     def _on_drum_pad_release_cc(self, value):
         if not self._drum_mode:
             return
         index = int(value)
+        self.log_message("Drum pad %d up" % index)
         if self._held_pad == index:
             self._held_pad = None
         self._update_drum(force=True)
@@ -229,4 +234,8 @@ class APC_mini_Drum(StockAPC_mini):
     def disconnect(self):
         self._stop_drum_poll()
         self._drum_mode = False
+        try:
+            self.remove_received_midi_listener(self._on_received_midi)
+        except AttributeError:
+            pass
         super(APC_mini_Drum, self).disconnect()
