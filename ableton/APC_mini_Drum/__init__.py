@@ -22,6 +22,7 @@ from _Framework.Capabilities import (
 )
 from _Framework.ControlSurface import ControlSurface
 from _Framework.InputControlElement import MIDI_CC_TYPE
+from _Framework.Layer import Layer, SimpleLayerOwner
 
 DRUM_MODE_CC = 120
 DRUM_PAD_CC = 121
@@ -60,8 +61,15 @@ class APC_mini_Drum(ControlSurface):
             )
             self._mode_cc.add_value_listener(self._on_mode_cc)
             self._pad_cc.add_value_listener(self._on_pad_cc)
-            self._mode_cc.set_enabled(True)
-            self._pad_cc.set_enabled(True)
+            self.register_disconnectable(
+                SimpleLayerOwner(
+                    layer=Layer(
+                        _drum_mode_cc=self._mode_cc,
+                        _drum_pad_cc=self._pad_cc,
+                    )
+                )
+            )
+            self.request_rebuild_midi_map()
         self.log_message("APC_mini_Drum spike initialized")
 
     def _on_mode_cc(self, value):
