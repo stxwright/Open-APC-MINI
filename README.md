@@ -35,6 +35,14 @@ If something goes wrong, you can flash **`v0.2.1`** from the **Uploader** page (
 
 ---
 
+## Drum Mode (Ableton / APC mini mk1)
+
+A companion Ableton remote script and on-device Lua script turn the APC mini's lower-left 4×4 into a 16-pad Drum Rack controller: **amber** = loaded, **red** = selected, **off** = empty, **green** = pressed. Shift+6 toggles the mode; Session is disabled while it is active.
+
+See [docs/drum-mode.md](docs/drum-mode.md) for installation, Ableton routing, the pad map, LED language and current limitations.
+
+---
+
 ## Scripting Guide (On-Chip Lua)
 
 The firmware embeds a compact integer stack VM (`LUA1` bytecode, max `4,096` bytes) running directly on the STM32F102. Write scripts in the browser **Script** page (compiled client-side by Rust + `full_moon` WASM) or from the terminal with `uv run lua_compiler scripts/bouncing_balls.lua --save`.

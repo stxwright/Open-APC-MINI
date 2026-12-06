@@ -3,6 +3,9 @@
 Custom Ableton control surface for the APC mini mk1. It keeps the stock APC
 mini behavior and adds Drum Mode feedback from the selected track's Drum Rack.
 
+Full setup, routing, pad map and troubleshooting:
+[docs/drum-mode.md](../../docs/drum-mode.md).
+
 ## Drum Mode
 
 Entered/exited by the device Lua script via:
@@ -51,7 +54,9 @@ Restart Live and select:
 - **Input/Output:** `monome APC MINI`
 
 Set the Drum Rack track's **MIDI From** to `monome APC MINI`, **Ch. 10**,
-Monitor **In**.
+Monitor **In**. Select the Drum Rack track so LED feedback follows it. `All
+Ins` + **Ch. 10** also works; **All Channels** lets normal channel-1 grid
+notes play the rack when Drum Mode is off.
 
 ## QA
 
