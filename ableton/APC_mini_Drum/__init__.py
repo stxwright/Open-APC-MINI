@@ -137,6 +137,10 @@ class APC_mini_Drum(StockAPC_mini):
             + [id(self._mode_light)]
             + [id(control) for control in self._ipc_controls]
         )
+        self._last_scale = None
+        self._scale_poll = _DrumPollTask(self._poll_scale)
+        self._task_group.add(self._scale_poll)
+        self._poll_scale()
         self.log_message("APC_mini_Drum initialized")
 
     # -- mode -----------------------------------------------------------
@@ -287,6 +291,85 @@ class APC_mini_Drum(StockAPC_mini):
         if self._held_pad == index:
             self._held_pad = None
         self._update_drum(force=True)
+
+    # -- scale sync -----------------------------------------------------
+    def _param_frame(self, addr, values):
+        check_byte = addr
+        for value in values:
+            check_byte ^= value
+        return bytes(
+            [0xF0, 0x7D, 0x4C, 0x55, 0x41, 0x07, addr]
+            + list(values)
+            + [check_byte & 0x7F, 0xF7]
+        )
+
+    def _mask_for_intervals(self, intervals):
+        mask = 0
+        for interval in intervals:
+            interval = int(interval)
+            if 0 <= interval < 12:
+                mask |= 1 << interval
+        return mask
+
+    def _clip_scale(self, clip):
+        try:
+            if not getattr(clip, "is_midi_clip", False):
+                return None
+            if not getattr(clip, "scale_mode", False):
+                return None
+            root = int(clip.root_note)
+            intervals = tuple(int(i) for i in clip.scale_intervals)
+            if 0 <= root <= 11 and len(intervals) == 7:
+                return root, self._mask_for_intervals(intervals)
+        except Exception:
+            pass
+        return None
+
+    def _read_scale(self):
+        song = self.song()
+        clip = None
+        try:
+            clip = song.view.detail_clip
+        except Exception:
+            clip = None
+        if clip is not None:
+            scale = self._clip_scale(clip)
+            if scale is not None:
+                return scale
+        try:
+            slot = song.view.highlighted_clip_slot
+            if slot is not None:
+                scale = self._clip_scale(slot.clip)
+                if scale is not None:
+                    return scale
+        except Exception:
+            pass
+        try:
+            if getattr(song, "scale_mode", False):
+                root = int(song.root_note)
+                intervals = tuple(int(i) for i in song.scale_intervals)
+                if 0 <= root <= 11 and len(intervals) == 7:
+                    return root, self._mask_for_intervals(intervals)
+        except Exception:
+            pass
+        return 0, self._mask_for_intervals((0, 2, 4, 5, 7, 9, 11))
+
+    def _poll_scale(self):
+        scale = self._read_scale()
+        if scale == self._last_scale:
+            return
+        self._last_scale = scale
+        root, mask = scale
+        try:
+            self._send_midi(self._param_frame(3, (0,)))
+            self._send_midi(
+                self._param_frame(
+                    0, (root, mask & 0x7F, (mask >> 7) & 0x7F)
+                )
+            )
+            self._send_midi(self._param_frame(3, (1,)))
+        except Exception as exc:
+            self.log_message("scale send failed: %r" % (exc,))
 
     def _clear_grid(self):
         for row in self._matrix_buttons:
